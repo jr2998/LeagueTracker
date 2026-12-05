@@ -1,28 +1,76 @@
 name: Update stats
+
 on:
   schedule:
-    - cron: "0 4 * * 2"   # 3am EDT
-    - cron: "0 5 * * 2"   # 3am EST (after the November clock change)
-  workflow_dispatch:
+    # 3:17am Eastern every Tuesday (odd minute: the top of the hour is when GitHub drops/delays runs).
+    # `timezone` handles daylight saving, so no second UTC entry is needed.
+    - cron: "17 3 * * 2"
+      timezone: "America/New_York"
+    # Retries in case GitHub skips or delays the first one. Re-running is harmless.
+    - cron: "47 8 * * 2"
+      timezone: "America/New_York"
+    - cron: "17 3 * * 3"
+      timezone: "America/New_York"
+  workflow_dispatch:          # "Run workflow" button
+  push:                       # redeploy when you change the site or the scraper
+    branches: [main]
+    paths: [index.html, pull_data.py, requirements.txt, .github/workflows/update.yml]
+
 permissions:
-  contents: write
+  contents: write             # commit data.json
+  pages: write                # deploy the site
+  id-token: write
+
+concurrency:
+  group: update-stats
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
+
       - uses: actions/setup-python@v6
-        with: { python-version: "3.12" }
+        with:
+          python-version: "3.12"
+
       - run: pip install -r requirements.txt
-      - run: python pull_data.py
+
+      - name: Pull ESPN data
+        run: python pull_data.py
         env:
           LEAGUE_ID: ${{ secrets.LEAGUE_ID }}
           YEAR: "2026"
           SEASON_START: "2026-09-10"
           ESPN_S2: ${{ secrets.ESPN_S2 }}
           SWID: ${{ secrets.SWID }}
-      - run: |
+
+      - name: Commit data.json
+        run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
           git add data.json
-          git diff --cached --quiet || (git commit -m "Update data" && git push)
+          if ! git diff --cached --quiet; then
+            git commit -m "Update data"
+            git pull --rebase
+            git push
+          fi
+
+      # Pushes made with the built-in token do NOT trigger a Pages build, so deploy explicitly.
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp index.html data.json _site/
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
