@@ -15,6 +15,7 @@ LEAGUE_ID = int(os.environ["LEAGUE_ID"])
 YEAR = int(os.environ.get("YEAR", datetime.date.today().year))
 # Thursday of NFL week 1. VERIFY: it decides which weeks count as complete and maps trade dates to weeks.
 SEASON_START = datetime.date.fromisoformat(os.environ.get("SEASON_START", "2026-09-10"))
+FINAL_WEEK = int(os.environ.get("FINAL_WEEK", 14))   # tracking stops after this week (end of regular season)
 CREDS = dict(espn_s2=os.environ.get("ESPN_S2"), swid=os.environ.get("SWID"))
 
 SLOT = {"QB": "QB", "RB": "RB", "WR": "WR", "TE": "TE",
@@ -43,7 +44,9 @@ def week_complete(w):   # complete once Monday night is over (Tuesday 12:00am Ea
 
 reg = league.settings.reg_season_count
 done = [w for w in range(1, reg + 1) if week_complete(w)]
-last = min(max(done, default=0), league.current_week)
+last = min(max(done, default=0), league.current_week, FINAL_WEEK)
+# Ignore transactions after the final week ends (Tuesday 12:00am Eastern after that Monday night)
+CUTOFF = datetime.datetime.combine(SEASON_START + datetime.timedelta(days=(FINAL_WEEK - 1) * 7 + 5), datetime.time.min, tzinfo=ET)
 print(f"pulling completed weeks 1-{last} (now {NOW:%Y-%m-%d %H:%M} ET, season start {SEASON_START})")
 
 weeks = []
@@ -137,6 +140,8 @@ with guard("transactions"):
     print(f"activity records: {len(activity)}")
     adds, drops = [], []
     for a in activity:
+        if a.date / 1000 >= CUTOFF.timestamp():
+            continue
         day = datetime.date.fromtimestamp(a.date / 1000)
         acts = [(t.team_name, str(act), pname(name), bid) for t, act, name, bid in a.actions]
         tr = [(t, n) for t, act, n, _ in acts if "TRADE" in act.upper()]
