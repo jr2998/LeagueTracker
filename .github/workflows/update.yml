@@ -1,16 +1,7 @@
 name: Update stats
 
 on:
-  schedule:
-    # 3:17am Eastern every Tuesday (odd minute: the top of the hour is when GitHub drops/delays runs).
-    # `timezone` handles daylight saving, so no second UTC entry is needed.
-    - cron: "17 3 * * 2"
-      timezone: "America/New_York"
-    # Retries in case GitHub skips or delays the first one. Re-running is harmless.
-    - cron: "47 8 * * 2"
-      timezone: "America/New_York"
-    - cron: "17 3 * * 3"
-      timezone: "America/New_York"
+  # Tracking ended after week 14, so there is no schedule any more. Use "Run workflow" to refresh by hand.
   workflow_dispatch:          # "Run workflow" button
   push:                       # redeploy when you change the site or the scraper
     branches: [main]
@@ -45,6 +36,7 @@ jobs:
         env:
           LEAGUE_ID: ${{ secrets.LEAGUE_ID }}
           YEAR: "2026"
+          FINAL_WEEK: "14"
           SEASON_START: "2026-09-10"
           ESPN_S2: ${{ secrets.ESPN_S2 }}
           SWID: ${{ secrets.SWID }}
